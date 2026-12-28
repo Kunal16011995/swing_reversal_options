@@ -1,0 +1,39 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+ENV/
+env/
+build/
+dist/
+*.egg-info/
+.pytest_cache/
+
+# Credentials and env
+.env
+.env.local
+DHAN_CREDS.json
+
+# Data and outputs
+data/
+security_id_list.csv
+*.csv
+*.db
+*.log
+
+# OS / IDE
+.DS_Store
+__MACOSX/
+.vscode/
+.idea/
+
+# PyInstaller
+*.spec
+run_dhan_paper_stream_entry.py
+
+# Deployment artifacts
+vps_deploy_package.zip

@@ -1,0 +1,63 @@
+# swing_reversal_system: Python app + Postgres + ClickHouse.
+# Run from this directory: docker compose up -d
+# See DOCKER.md for transfer and run on another machine.
+
+services:
+  app:
+    build:
+      context: ..
+      dockerfile: swing_reversal_system/Dockerfile
+    image: swing-reversal-app:latest
+    # Optional: create .env from .env.example for overrides (e.g. BREEZE_SESSION_TOKEN)
+    environment:
+      DATABASE_URL: postgresql://postgres:password@postgres:5432/swing_reversal
+      CLICKHOUSE_HOST: clickhouse
+      CLICKHOUSE_HTTP_PORT: "8123"
+      CLICKHOUSE_PORT: "9000"
+      CLICKHOUSE_USER: default
+      CLICKHOUSE_PASSWORD: ""
+      CLICKHOUSE_DATABASE_FUTURES: swing_futures
+      CLICKHOUSE_DATABASE_OPTIONS: swing_options
+    depends_on:
+      postgres: { condition: service_healthy }
+      clickhouse: { condition: service_healthy }
+    volumes:
+      - ./data:/app/swing_reversal_system/data
+    stdin_open: true
+    tty: true
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: swing_reversal
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 3s
+      timeout: 5s
+      retries: 5
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:24
+    environment:
+      CLICKHOUSE_DB: swing
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
+    ports:
+      - "8123:8123"
+      - "9000:9000"
+    volumes:
+      - clickhouse_data:/var/lib/clickhouse
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O-", "http://localhost:8123/ping"]
+      interval: 3s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres_data:
+  clickhouse_data:

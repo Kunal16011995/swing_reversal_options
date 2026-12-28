@@ -1,0 +1,1555 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Spread Engine</title>
+
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@300;400;500;600&display=swap');
+
+  :root {
+    --bg:       #0a0c10;
+    --surface:  #111318;
+    --border:   #1e2230;
+    --accent:   #00d4aa;
+    --accent2:  #3b82f6;
+    --danger:   #ef4444;
+    --warn:     #f59e0b;
+    --muted:    #4b5563;
+    --text:     #e2e8f0;
+    --text2:    #94a3b8;
+    --long:     #10b981;
+    --short:    #f43f5e;
+    --mono:     'JetBrains Mono', monospace;
+    --sans:     'Space Grotesk', sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: var(--sans); font-size: 13px; }
+
+  /* ── TOP BAR ── */
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 20px; background: var(--surface);
+    border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 100;
+  }
+  .logo { font-family: var(--mono); font-size: 14px; font-weight: 700; color: var(--accent); letter-spacing: 2px; }
+  .status-bar { display: flex; gap: 24px; align-items: center; }
+  .stat-chip { display: flex; flex-direction: column; align-items: flex-end; }
+  .stat-chip .label { font-size: 9px; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; }
+  .stat-chip .value { font-family: var(--mono); font-size: 14px; font-weight: 600; }
+  .pos-val { color: var(--long); }
+  .neg-val { color: var(--short); }
+  .neu-val { color: var(--text); }
+  .live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent);
+    box-shadow: 0 0 6px var(--accent); animation: pulse 2s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+  .trade-mode { font-family: var(--mono); font-size: 11px; padding: 3px 10px;
+    border-radius: 3px; font-weight: 700; letter-spacing: 1px; }
+  .mode-live  { background: rgba(16,185,129,.15); color: var(--long); border: 1px solid var(--long); }
+  .mode-sim   { background: rgba(245,158,11,.1);  color: var(--warn); border: 1px solid var(--warn); }
+
+  /* ── TABS ── */
+  .tabs { display: flex; gap: 0; border-bottom: 1px solid var(--border);
+    padding: 0 20px; background: var(--surface); }
+  .tab { padding: 10px 20px; cursor: pointer; font-size: 12px; font-weight: 500;
+    color: var(--muted); border-bottom: 2px solid transparent; transition: all .2s;
+    text-transform: uppercase; letter-spacing: 1px; }
+  .tab:hover { color: var(--text); }
+  .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+  /* ── PANELS ── */
+  .panel { display: none; padding: 16px 20px; }
+  .panel.active { display: block; }
+
+  /* ── SEARCH BAR ── */
+  .search-row { display: flex; gap: 10px; align-items: center; margin-bottom: 14px; }
+  .search-input {
+    background: var(--surface); border: 1px solid var(--border); color: var(--text);
+    padding: 7px 14px; border-radius: 4px; font-family: var(--mono); font-size: 12px;
+    width: 200px; outline: none; transition: border-color .2s;
+  }
+  .search-input:focus { border-color: var(--accent); }
+  .btn {
+    background: var(--accent); color: var(--bg); border: none; padding: 7px 16px;
+    border-radius: 4px; font-family: var(--mono); font-size: 11px; font-weight: 700;
+    cursor: pointer; letter-spacing: 1px; transition: opacity .2s;
+  }
+  .btn:hover { opacity: .85; }
+  .btn-danger {
+    background: rgba(239,68,68,.15); color: var(--danger);
+    border: 1px solid var(--danger); padding: 7px 16px; border-radius: 4px;
+    font-family: var(--mono); font-size: 11px; font-weight: 700;
+    cursor: pointer; letter-spacing: 1px; transition: all .2s;
+  }
+  .btn-danger:hover { background: rgba(239,68,68,.3); }
+  .modal-overlay {
+    display: none; position: fixed; inset: 0; background: rgba(0,0,0,.7);
+    z-index: 9999; align-items: center; justify-content: center;
+  }
+  .modal-overlay.active { display: flex; }
+  .modal-box {
+    background: var(--surface); border: 1px solid var(--danger);
+    border-radius: 8px; padding: 32px 40px; max-width: 420px; text-align: center;
+  }
+  .modal-box h2 { font-size: 16px; color: var(--danger); margin-bottom: 10px; }
+  .modal-box p  { font-size: 12px; color: var(--text2); margin-bottom: 24px; line-height: 1.6; }
+  .modal-actions { display: flex; gap: 12px; justify-content: center; }
+  .btn-outline {
+    background: transparent; color: var(--accent2); border: 1px solid var(--accent2);
+    padding: 7px 16px; border-radius: 4px; font-family: var(--mono); font-size: 11px;
+    font-weight: 600; cursor: pointer; letter-spacing: 1px; transition: all .2s;
+  }
+  .btn-outline:hover { background: rgba(59,130,246,.1); }
+
+  /* ── TABLES ── */
+  .tbl-wrap { overflow-x: auto; border-radius: 6px; border: 1px solid var(--border); }
+  table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+  thead th {
+    background: #0d1017; color: var(--muted); font-family: var(--mono);
+    font-size: 10px; letter-spacing: 1px; text-transform: uppercase;
+    padding: 8px 12px; text-align: right; border-bottom: 1px solid var(--border);
+    white-space: nowrap; position: sticky; top: 0;
+  }
+  thead th:first-child { text-align: left; }
+  tbody tr { border-bottom: 1px solid rgba(30,34,48,.6); transition: background .15s; }
+  tbody tr:hover { background: rgba(255,255,255,.025); }
+  tbody tr:last-child { border-bottom: none; }
+  tbody td { padding: 7px 12px; text-align: right; font-family: var(--mono); white-space: nowrap; }
+  tbody td:first-child { text-align: left; font-weight: 600; }
+  .tag {
+    display: inline-block; padding: 2px 7px; border-radius: 3px; font-size: 9px;
+    font-weight: 700; letter-spacing: 1px;
+  }
+  .tag-long  { background: rgba(16,185,129,.15); color: var(--long); }
+  .tag-short { background: rgba(244,63,94,.15);  color: var(--short); }
+  .tag-open  { background: rgba(59,130,246,.15); color: var(--accent2); }
+  .tag-closed{ background: rgba(100,116,139,.15);color: var(--muted); }
+  .tag-warn  { background: rgba(245,158,11,.15); color: var(--warn); }
+  .spread-bar {
+    display: inline-block; height: 4px; border-radius: 2px;
+    background: var(--border); width: 60px; vertical-align: middle; position: relative;
+  }
+  .spread-bar .fill { position: absolute; height: 100%; border-radius: 2px; top: 0; }
+
+  /* ── CHART ── */
+
+  /* ── GRID LAYOUT for Dashboard tab ── */
+  .dash-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; margin-bottom: 16px; }
+  .kpi-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 6px;
+    padding: 16px 20px;
+  }
+  .kpi-card .k-label { font-size: 10px; color: var(--muted); text-transform: uppercase;
+    letter-spacing: 1px; margin-bottom: 6px; }
+  .kpi-card .k-val { font-family: var(--mono); font-size: 24px; font-weight: 700; }
+  .kpi-card .k-sub { font-size: 10px; color: var(--muted); margin-top: 4px; }
+
+  /* ── SETTINGS ── */
+  .settings-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .setting-group { background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; padding: 16px; }
+  .setting-group h3 { font-size: 11px; color: var(--muted); text-transform: uppercase;
+    letter-spacing: 1px; margin-bottom: 14px; }
+  .setting-row { display: flex; justify-content: space-between; align-items: center;
+    padding: 6px 0; border-bottom: 1px solid rgba(30,34,48,.5); }
+  .setting-row:last-child { border-bottom: none; }
+  .setting-row label { font-size: 12px; color: var(--text2); }
+  .setting-val { font-family: var(--mono); font-size: 12px; color: var(--accent); }
+  .upload-zone {
+    border: 2px dashed var(--border); border-radius: 6px; padding: 20px;
+    text-align: center; cursor: pointer; transition: all .2s; margin-top: 10px;
+  }
+  .upload-zone:hover { border-color: var(--accent); background: rgba(0,212,170,.03); }
+  .upload-zone .uz-title { font-size: 12px; color: var(--text2); margin-bottom: 4px; }
+  .upload-zone .uz-sub   { font-size: 10px; color: var(--muted); }
+  .file-input { display: none; }
+  .upload-success { font-size: 11px; color: var(--long); margin-top: 6px; }
+
+  /* ── MINI BARS for opportunity sort ── */
+  .opp-bar-pos { color: var(--long); }
+  .opp-bar-neg { color: var(--short); }
+  .stale-row td { opacity: 0.4; }
+  .pos-row        { background: rgba(59,130,246,.08) !important; }
+  .above-mean-row { background: rgba(244,63,94,.05) !important; }   /* red tint = above mean, SHORT side */
+  .below-mean-row { background: rgba(16,185,129,.04) !important; }  /* green tint = below mean, LONG side */
+
+  /* ── FILTER ROW ── */
+  .dl-btn { font-size: 10px; padding: 4px 10px; text-decoration: none; border-radius: 4px; cursor: pointer;
+    border: 1px solid var(--border); color: var(--text2); white-space: nowrap; }
+  .dl-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .dl-date { background: var(--surface); color: var(--text2); border: 1px solid var(--border);
+    border-radius: 4px; font-size: 10px; padding: 3px 6px; color-scheme: dark; }
+  .filter-row { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
+  .filter-chip {
+    padding: 4px 12px; border-radius: 20px; font-size: 10px; font-weight: 600;
+    cursor: pointer; border: 1px solid var(--border); color: var(--muted);
+    letter-spacing: .5px; transition: all .2s;
+  }
+  .filter-chip.active { border-color: var(--accent); color: var(--accent);
+    background: rgba(0,212,170,.08); }
+  .count-badge { font-size: 9px; background: var(--border); padding: 1px 5px;
+    border-radius: 8px; margin-left: 4px; }
+
+  /* ── SCROLLBAR ── */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+  .refresh-ts { font-size: 10px; color: var(--muted); font-family: var(--mono); }
+  .no-data { text-align: center; padding: 40px; color: var(--muted); font-size: 12px; }
+</style>
+</head>
+<body>
+
+<!-- TOP BAR -->
+<div class="topbar">
+  <div class="logo">⬡ SPREAD ENGINE</div>
+  <div class="status-bar">
+    <div class="stat-chip">
+      <span class="label">Total P&L</span>
+      <span class="value" id="total-pnl">—</span>
+    </div>
+    <div class="stat-chip">
+      <span class="label">Open</span>
+      <span class="value" id="open-count">—</span>
+    </div>
+    <div class="stat-chip">
+      <span class="label">Capital</span>
+      <span class="value" id="capital">—</span>
+    </div>
+    <div class="stat-chip">
+      <span class="label">Margin Used</span>
+      <span class="value" id="margin-used">—</span>
+      <span id="margin-benefit" style="font-size:9px;color:var(--long);font-family:var(--mono)"></span>
+    </div>
+    <div class="stat-chip">
+      <span class="label">Stats Age</span>
+      <span class="value" id="stats-age">—</span>
+    </div>
+    <div id="trade-mode-badge" class="trade-mode mode-sim">SIM</div>
+    <div class="live-dot"></div>
+    <button class="btn-danger" onclick="confirmSquareOff()">⬛ SQUARE OFF ALL</button>
+  </div>
+</div>
+
+<!-- Square Off Confirmation Modal -->
+<div class="modal-overlay" id="squareoff-modal">
+  <div class="modal-box">
+    <h2>⚠ SQUARE OFF ALL POSITIONS?</h2>
+    <p>This will immediately exit ALL open positions at market,<br>
+       stop the engine, and clean up runtime files.<br><br>
+       <strong style="color:var(--danger)">This cannot be undone.</strong></p>
+    <div class="modal-actions">
+      <button class="btn-danger" id="confirm-squareoff-btn" onclick="executeSquareOff()">YES — SQUARE OFF ALL</button>
+      <button class="btn-outline" onclick="closeSquareOffModal()">Cancel</button>
+    </div>
+    <div id="squareoff-msg" style="margin-top:14px;font-size:11px;color:var(--accent)"></div>
+  </div>
+</div>
+
+<!-- TABS -->
+<div class="tabs">
+  <div class="tab active" onclick="switchTab('spreads')">📊 Live Spreads</div>
+  <div class="tab" onclick="switchTab('positions')">📂 Positions</div>
+  <div class="tab" onclick="switchTab('pnl')">💰 Day P&L</div>
+  <div class="tab" onclick="switchTab('chart')">📈 Spread Chart</div>
+  <div class="tab" onclick="switchTab('settings')">⚙️ Settings</div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════
+     TAB 1 — LIVE SPREADS
+═══════════════════════════════════════════════════ -->
+<div id="tab-spreads" class="panel active">
+  <div class="filter-row" id="live-filter-row">
+    <span style="font-size:11px;color:var(--muted)" title="Only the highlighted symbols are traded with real orders. Open positions always exit normally.">LIVE trade symbols:</span>
+    <span id="live-filter-chips"></span>
+    <span class="refresh-ts" id="live-filter-note"></span>
+  </div>
+  <div class="filter-row">
+    <span style="font-size:11px;color:var(--muted)">Filter:</span>
+    <div class="filter-chip active" onclick="setFilter('all', this)">All <span class="count-badge" id="cnt-all">0</span></div>
+    <div class="filter-chip" onclick="setFilter('signal', this)">Signal <span class="count-badge" id="cnt-signal">0</span></div>
+    <div class="filter-chip" onclick="setFilter('position', this)">In Position <span class="count-badge" id="cnt-pos">0</span></div>
+    <div class="filter-chip" onclick="setFilter('long', this)">LONG signal <span class="count-badge" id="cnt-long">0</span></div>
+    <div class="filter-chip" onclick="setFilter('short', this)">SHORT signal <span class="count-badge" id="cnt-short">0</span></div>
+    <span class="refresh-ts" id="spread-ts"></span>
+  </div>
+  <div class="tbl-wrap">
+    <table id="spreads-table">
+      <thead>
+        <tr>
+          <th>Symbol</th>
+          <th>Signal</th>
+          <th>Spread (L/S)</th>
+          <th>Mean</th>
+          <th>Upper</th>
+          <th>Lower</th>
+          <th>Std</th>
+          <th title="Stand-alone margin for this spread (both legs, Dhan). Small line: extra margin to add it LONG / SHORT to the current book — lower when it hedges what you hold">Margin ₹</th>
+          <th>Position</th>
+          <th>Open PnL ₹</th>
+        </tr>
+      </thead>
+      <tbody id="spreads-body">
+        <tr><td colspan="11" class="no-data">Waiting for engine data…</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════
+     TAB 2 — OPEN POSITIONS
+═══════════════════════════════════════════════════ -->
+<div id="tab-positions" class="panel">
+  <div class="filter-row">
+    <a class="btn-outline dl-btn" href="/api/download/positions">⬇ Open positions CSV</a>
+    <span class="refresh-ts" id="pos-ts"></span>
+  </div>
+  <div class="tbl-wrap">
+    <table id="pos-table">
+      <thead>
+        <tr>
+          <th>Symbol</th>
+          <th>Side</th>
+          <th>Entry Time</th>
+          <th>Entry Spread</th>
+          <th>Frozen Mean</th>
+          <th>Current Spread</th>
+          <th>Open PnL ₹</th>
+          <th>Exp Exit PnL ₹</th>
+          <th>Margin ₹</th>
+          <th>Front Entry</th>
+          <th>Back Entry</th>
+          <th>₹ / Spread Pt</th>
+        </tr>
+      </thead>
+      <tbody id="pos-body">
+        <tr><td colspan="12" class="no-data">No open positions</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════
+     TAB 3 — DAY P&L
+═══════════════════════════════════════════════════ -->
+<div id="tab-pnl" class="panel">
+  <div class="filter-row" style="gap:8px">
+    <span style="font-size:11px;color:var(--muted)">Download CSV:</span>
+    <a class="btn-outline dl-btn" href="/api/download/trades?range=today">⬇ Today's trades</a>
+    <a class="btn-outline dl-btn" href="/api/download/trades?range=all">⬇ All trades</a>
+    <span style="font-size:11px;color:var(--muted);margin-left:6px">from</span>
+    <input type="date" id="dl-from" class="dl-date">
+    <span style="font-size:11px;color:var(--muted)">to</span>
+    <input type="date" id="dl-to" class="dl-date">
+    <a class="btn-outline dl-btn" href="#" onclick="return dlRange('trades')">⬇ Trades in range</a>
+    <a class="btn-outline dl-btn" href="/api/download/orders?range=today">⬇ Today's orders</a>
+    <a class="btn-outline dl-btn" href="/api/download/orders?range=all">⬇ All orders</a>
+    <span class="refresh-ts" id="journal-info"></span>
+  </div>
+  <div class="dash-grid" id="pnl-kpis">
+    <div class="kpi-card"><div class="k-label">Closed P&L</div><div class="k-val" id="k-closed">—</div></div>
+    <div class="kpi-card"><div class="k-label">Open P&L</div><div class="k-val" id="k-open">—</div></div>
+    <div class="kpi-card"><div class="k-label">Total P&L</div><div class="k-val" id="k-total">—</div></div>
+  </div>
+  <div class="tbl-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Symbol</th><th>Side</th><th>Mode</th><th>Reason</th><th>Entry Time</th><th>Exit Time</th>
+          <th>Entry Spread</th><th>Exit Spread</th>
+          <th>Front PnL</th><th>Back PnL</th><th>₹ / Pt</th><th>Total PnL</th><th>Status</th>
+        </tr>
+      </thead>
+      <tbody id="pnl-body">
+        <tr><td colspan="13" class="no-data">No closed trades today</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════
+     TAB 4 — SPREAD CHART
+═══════════════════════════════════════════════════ -->
+<div id="tab-chart" class="panel">
+  <div class="search-row">
+    <input type="text" class="search-input" id="chart-symbol" placeholder="e.g. GOLDM_NM or SILVER_SILVERM_NN" value=""
+           onkeydown="if(event.key==='Enter')drawChart()">
+    <button class="btn" onclick="drawChart()">PLOT</button>
+    <span style="font-size:11px;color:var(--muted)">
+      Shows 5-min calendar spread (Front − Back) with ±σ bands. Ids: SYMBOL_NM / _MF / _NF calendars; BIG_SMALL_NN / _MM / _FF ratio spreads
+    </span>
+  </div>
+  <div id="chart-container">
+    <div id="chart-container" style="background:var(--surface);border:1px solid var(--border);border-radius:6px;margin-top:12px;padding:0;overflow:hidden;"></div>
+  </div>
+  <div id="chart-info" style="margin-top:10px;font-size:11px;color:var(--muted);font-family:var(--mono)"></div>
+
+  <!-- ── DISCRETIONARY TRADING ZONE ── -->
+  <div id="disc-panel" style="margin-top:20px;display:none;">
+
+    <!-- Header -->
+    <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;">
+      <span style="font-size:10px;letter-spacing:2px;color:var(--muted);text-transform:uppercase;">⚡ Discretionary</span>
+      <span id="disc-sym-label" style="font-family:var(--mono);font-size:13px;font-weight:700;color:var(--accent)"></span>
+      <span id="disc-algo-info" style="font-size:10px;color:var(--muted);margin-left:4px;display:none;
+        padding:2px 8px;border:1px solid var(--border);border-radius:3px;font-family:var(--mono)"></span>
+    </div>
+
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+
+      <!-- LEFT: live market — entry view -->
+      <div style="background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:14px 16px;">
+        <div style="font-size:9px;letter-spacing:1px;color:var(--muted);text-transform:uppercase;margin-bottom:12px;">Current Spread &amp; Expected ₹ PnL to mean</div>
+
+        <!-- Live spread — one number -->
+        <div style="text-align:center;margin-bottom:14px;padding:10px;
+          background:rgba(255,255,255,.03);border-radius:4px;">
+          <div class="spread-label" style="font-size:9px;color:var(--muted);margin-bottom:4px;">Live spread now</div>
+          <div id="disc-live-spread" style="font-family:var(--mono);font-size:24px;font-weight:700;">—</div>
+          <div style="display:flex;justify-content:center;gap:20px;margin-top:6px;font-family:var(--mono);font-size:10px;color:var(--muted);">
+            <span>Mean <span id="disc-mean" style="color:var(--text)">—</span></span>
+            <span>Std <span id="disc-std" style="color:var(--text)">—</span></span>
+            <span>Lots <span id="disc-lot" style="color:var(--text)">—</span></span>
+            <span>₹/pt <span id="disc-mult" style="color:var(--text)">—</span></span>
+            <span>Margin <span id="disc-margin" style="color:var(--text)">—</span></span>
+          </div>
+        </div>
+
+        <!-- LONG expected PnL -->
+        <div id="disc-entry-long-row" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;
+          padding:8px 12px;border-radius:4px;background:rgba(16,185,129,.06);border:1px solid rgba(16,185,129,.15);">
+          <span style="font-size:10px;color:var(--muted);">If LONG → profit when spread rises to mean</span>
+          <div id="disc-long-exp" style="font-family:var(--mono);font-size:16px;font-weight:700;">—</div>
+        </div>
+
+        <!-- SHORT expected PnL -->
+        <div id="disc-entry-short-row" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;
+          padding:8px 12px;border-radius:4px;background:rgba(244,63,94,.06);border:1px solid rgba(244,63,94,.15);">
+          <span style="font-size:10px;color:var(--muted);">If SHORT → profit when spread falls to mean</span>
+          <div id="disc-short-exp" style="font-family:var(--mono);font-size:16px;font-weight:700;">—</div>
+        </div>
+
+        <!-- Enter buttons -->
+        <div id="disc-enter-btns" style="display:flex;gap:10px;">
+          <button onclick="discAction('ENTER','LONG')"
+            style="flex:1;padding:9px 0;font-family:var(--mono);font-size:11px;font-weight:700;
+                   letter-spacing:1px;cursor:pointer;border-radius:4px;border:1px solid var(--long);
+                   background:rgba(16,185,129,.15);color:var(--long);">▲ ENTER LONG</button>
+          <button onclick="discAction('ENTER','SHORT')"
+            style="flex:1;padding:9px 0;font-family:var(--mono);font-size:11px;font-weight:700;
+                   letter-spacing:1px;cursor:pointer;border-radius:4px;border:1px solid var(--short);
+                   background:rgba(244,63,94,.15);color:var(--short);">▼ ENTER SHORT</button>
+        </div>
+      </div>
+
+      <!-- RIGHT: open position tracker -->
+      <div style="background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:14px 16px;display:flex;flex-direction:column;">
+        <div style="font-size:9px;letter-spacing:1px;color:var(--muted);text-transform:uppercase;margin-bottom:10px;">Open Discretionary Position</div>
+
+        <div id="disc-no-pos" style="color:var(--muted);font-size:12px;text-align:center;padding:24px 0;flex:1;">
+          No open position — use ENTER buttons.
+        </div>
+
+        <div id="disc-has-pos" style="display:none;flex:1;display:none;flex-direction:column;">
+
+          <!-- Side + entry spread + exit spread + mean -->
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;font-family:var(--mono);">
+            <div>
+              <div style="font-size:9px;color:var(--muted)">Side</div>
+              <div id="disc-pos-side" style="font-size:14px;font-weight:700;">—</div>
+            </div>
+            <div style="text-align:right;">
+              <div style="font-size:9px;color:var(--muted)">Entry spread</div>
+              <div id="disc-pos-entry" style="font-size:13px;">—</div>
+            </div>
+            <div>
+              <div style="font-size:9px;color:var(--muted)">Cost to close now</div>
+              <div id="disc-pos-exit-sp" style="font-size:13px;">—</div>
+            </div>
+            <div style="text-align:right;">
+              <div style="font-size:9px;color:var(--muted)">Target mean</div>
+              <div id="disc-pos-mean" style="font-size:13px;">—</div>
+            </div>
+          </div>
+
+          <!-- Live leg prices -->
+          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;margin-bottom:10px;
+            font-family:var(--mono);font-size:10px;padding:5px 8px;background:rgba(255,255,255,.02);border-radius:3px;">
+            <div style="color:var(--muted)">Front: <span id="disc-live-front" style="color:var(--text)">—</span></div>
+            <div></div>
+            <div style="color:var(--muted);text-align:right">Back: <span id="disc-live-back" style="color:var(--text)">—</span></div>
+          </div>
+
+          <!-- ₹ PnL block — prominent -->
+          <div style="padding:10px 12px;background:rgba(255,255,255,.03);border-radius:4px;margin-bottom:10px;text-align:center;">
+            <div style="font-size:9px;color:var(--muted);letter-spacing:1px;text-transform:uppercase;margin-bottom:3px;">Exit NOW (₹)</div>
+            <div id="disc-live-pnl" style="font-family:var(--mono);font-size:24px;font-weight:700;line-height:1.1;">—</div>
+            <div style="margin-top:6px;font-size:10px;color:var(--muted);">
+              If held to mean: <span id="disc-target-pnl" style="font-family:var(--mono);font-weight:700;color:var(--text)">—</span>
+            </div>
+          </div>
+
+          <!-- Leg order table -->
+          <div style="font-size:9px;color:var(--muted);letter-spacing:1px;margin-bottom:5px;text-transform:uppercase;">Leg Orders</div>
+          <div id="disc-legs-table" style="font-family:var(--mono);font-size:10px;margin-bottom:10px;"></div>
+
+          <button onclick="discAction('EXIT','')"
+            style="width:100%;padding:10px 0;font-family:var(--mono);font-size:12px;font-weight:700;
+                   letter-spacing:1px;cursor:pointer;border-radius:4px;border:1px solid var(--short);
+                   background:rgba(244,63,94,.2);color:var(--short);">■ SQUARE OFF NOW</button>
+        </div>
+
+        <span id="disc-msg" style="font-size:10px;color:var(--accent);margin-top:8px;display:block;min-height:14px;"></span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="tab-settings" class="panel">
+  <div style="display:grid;grid-template-columns:2fr 1fr;gap:20px">
+
+    <!-- CONFIG.ini editor -->
+    <div class="setting-group">
+      <h3 id="config-file-label">Config — edit settings below, then Save</h3>
+      <div id="config-form"><div class="no-data">Loading...</div></div>
+      <div style="margin-top:16px;display:flex;gap:12px;align-items:center">
+        <button class="btn" onclick="saveConfig()">💾 SAVE CONFIG</button>
+        <span id="save-msg" style="font-size:11px"></span>
+        <span style="font-size:10px;color:var(--muted);margin-left:auto">Restart engine to apply changes</span>
+      </div>
+    </div>
+
+    <!-- File uploads -->
+    <div class="setting-group">
+      <h3>Credential &amp; Data Files</h3>
+
+      <div class="upload-zone" onclick="document.getElementById('up-dhan').click()">
+        <div class="uz-title">🔑 DHAN_CREDS.json</div>
+        <div class="uz-sub">Click to upload / replace</div>
+        <div id="up-dhan-msg" class="upload-success"></div>
+      </div>
+      <input class="file-input" type="file" id="up-dhan" accept=".json"
+             onchange="uploadFile('dhan_creds', this, 'up-dhan-msg')">
+
+      <div class="upload-zone" onclick="document.getElementById('up-margin').click()" style="margin-top:10px">
+        <div class="uz-title">📋 MARGIN.xlsx</div>
+        <div class="uz-sub">Click to upload / replace</div>
+        <div id="up-margin-msg" class="upload-success"></div>
+      </div>
+      <input class="file-input" type="file" id="up-margin" accept=".xlsx"
+             onchange="uploadFile('margin', this, 'up-margin-msg')">
+    </div>
+
+  </div>
+</div>
+
+<script>
+
+// ─────────────────────────────────────────────────
+//  STATE
+// ─────────────────────────────────────────────────
+let state = {};
+let activeFilter = 'all';
+let activeTab = 'spreads';
+let _lastSpreadsKey = '';
+
+// ─────────────────────────────────────────────────
+//  TABS
+// ─────────────────────────────────────────────────
+function switchTab(name) {
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('tab-' + name).classList.add('active');
+  document.querySelectorAll('.tab')[['spreads','positions','pnl','chart','settings'].indexOf(name)].classList.add('active');
+  activeTab = name;
+  if (name !== 'chart') {
+    document.getElementById('disc-panel').style.display = 'none';
+  }
+  if (name === 'settings') loadConfig();
+  if (name === 'chart') {
+    const inp = document.getElementById('chart-symbol');
+    if (!inp.value && (state.spreads||[]).length > 0) {
+      inp.value = state.spreads[0].symbol;
+    }
+    drawChart();
+  }
+}
+
+// ─────────────────────────────────────────────────
+//  FETCH & REFRESH
+// ─────────────────────────────────────────────────
+let _prevState = {};
+let _spreading = false;
+
+async function fetchState() {
+  if (_spreading) return;
+  _spreading = true;
+  try {
+    const r = await fetch('/api/state');
+    if (!r.ok) { _spreading = false; return; }
+    const newState = await r.json();
+    _prevState = state;
+    state = newState;
+    updateAll();
+  } catch(e) {}
+  _spreading = false;
+}
+
+let _liveFilterBusy = false;
+function renderLiveFilter() {
+  const wrap = document.getElementById('live-filter-chips');
+  if (!wrap || _liveFilterBusy) return;
+  const bases = state.live_bases || [];
+  const live = new Set(state.live_symbols || []);
+  const sig = bases.join(',') + '|' + [...live].sort().join(',') + '|' + (state.trade_flag ? 1 : 0);
+  if (wrap.dataset.sig === sig) return;
+  wrap.dataset.sig = sig;
+  wrap.innerHTML = '';
+  bases.forEach(b => {
+    const chip = document.createElement('div');
+    chip.className = 'filter-chip' + (live.has(b) ? ' active' : '');
+    chip.style.display = 'inline-block';
+    chip.textContent = (live.has(b) ? '● ' : '○ ') + b;
+    chip.onclick = () => toggleLiveSymbol(b, !live.has(b));
+    wrap.appendChild(chip);
+  });
+  document.getElementById('live-filter-note').textContent =
+    state.trade_flag ? (live.size + ' live') : 'SIM mode (trade_flag = False) — filter has no effect';
+}
+async function toggleLiveSymbol(b, on) {
+  if (on && !confirm('Trade ' + b + ' LIVE with real Dhan orders (1 lot per leg)?')) return;
+  const live = new Set(state.live_symbols || []);
+  on ? live.add(b) : live.delete(b);
+  _liveFilterBusy = true;
+  try {
+    const r = await fetch('/api/live_filter', { method: 'POST',
+      headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ live: [...live] }) });
+    const j = await r.json();
+    if (j.ok) { state.live_symbols = j.live; }
+  } catch (e) {}
+  _liveFilterBusy = false;
+  const w = document.getElementById('live-filter-chips'); if (w) w.dataset.sig = '';
+  renderLiveFilter();
+}
+
+function updateAll() {
+  updateTopBar();
+  renderLiveFilter();
+  if (activeTab === 'spreads')   renderSpreads();
+  if (activeTab === 'positions') renderPositions();
+  if (activeTab === 'pnl')       { renderPnL(); refreshJournalInfo(); }
+  if (activeTab === 'chart')     updateDiscPanel();
+}
+
+setInterval(fetchState, 2000);
+fetchState();
+
+// ─────────────────────────────────────────────────
+//  TOP BAR
+// ─────────────────────────────────────────────────
+function fmtPnl(v, el) {
+  if (v == null || v === '') { el.textContent = '—'; el.className = 'value neu-val'; return; }
+  const n = parseFloat(v);
+  el.textContent = (n >= 0 ? '+' : '') + n.toLocaleString('en-IN', {maximumFractionDigits: 0});
+  el.className = 'value ' + (n > 0 ? 'pos-val' : n < 0 ? 'neg-val' : 'neu-val');
+}
+function fmtNum(v) {
+  if (v == null) return '—';
+  const n = parseFloat(v);
+  return (n >= 0 ? '+' : '') + n.toLocaleString('en-IN', {maximumFractionDigits: 0});
+}
+function fmtPrice(v) {
+  if (v == null) return '—';
+  return parseFloat(v).toFixed(2);
+}
+
+function updateTopBar() {
+  fmtPnl(state.total_pnl, document.getElementById('total-pnl'));
+  document.getElementById('open-count').textContent = (state.open_positions ?? '—') + ' open';
+  const cap = state.available_capital;
+  document.getElementById('capital').textContent = cap ? '₹' + Math.round(cap/100000) + 'L' : '—';
+  const mu = state.margin_in_use, msa = state.margin_standalone_sum;
+  const muEl = document.getElementById('margin-used');
+  muEl.textContent = mu != null ? '₹' + (mu/100000).toFixed(2) + 'L' : '—';
+  muEl.title = (mu != null && msa != null)
+    ? `Hedged book margin: ₹${Math.round(mu).toLocaleString('en-IN')}\n`
+      + `Positions stand-alone: ₹${Math.round(msa).toLocaleString('en-IN')}\n`
+      + `Hedge benefit: ₹${Math.round(msa-mu).toLocaleString('en-IN')}  (${state.margin_book_src||''})`
+    : '';
+  const mb = document.getElementById('margin-benefit');
+  if (mb) mb.textContent = (mu != null && msa != null && msa - mu > 0) ? '−₹' + ((msa-mu)/100000).toFixed(2) + 'L hedge' : '';
+  const age = state.stats_age_secs;
+  const ageEl = document.getElementById('stats-age');
+  if (age == null) { ageEl.textContent = '—'; ageEl.className = 'value neu-val'; }
+  else {
+    ageEl.textContent = age + 's';
+    ageEl.className = 'value ' + (age > 600 ? 'neg-val' : age > 300 ? 'warn-val' : 'pos-val');
+  }
+  const modeEl = document.getElementById('trade-mode-badge');
+  modeEl.textContent = state.trade_flag ? 'LIVE' : 'SIM';
+  modeEl.className = 'trade-mode ' + (state.trade_flag ? 'mode-live' : 'mode-sim');
+}
+
+// ─────────────────────────────────────────────────
+//  SPREADS TABLE
+// ─────────────────────────────────────────────────
+function setFilter(f, el) {
+  activeFilter = f;
+  document.querySelectorAll('.filter-chip').forEach(c => c.classList.remove('active'));
+  el.classList.add('active');
+  renderSpreads();
+}
+
+function getSignal(row) {
+  // Use pre-computed signal from engine — already accounts for bands correctly
+  return row.signal || null;
+}
+
+function renderSpreads() {
+  const spreads = state.spreads || [];
+  const ts = state.ts || '';
+  document.getElementById('spread-ts').textContent = ts ? 'Updated: ' + ts : '';
+
+  let cntAll=0, cntSig=0, cntPos=0, cntLong=0, cntShort=0;
+  const rows = spreads.filter(r => {
+    cntAll++;
+    const sig = r.signal || null;
+    if (sig) cntSig++;
+    if (r.in_position) cntPos++;
+    if (sig === 'LONG') cntLong++;
+    if (sig === 'SHORT') cntShort++;
+    if (activeFilter === 'all')      return true;
+    if (activeFilter === 'signal')   return !!sig;
+    if (activeFilter === 'position') return r.in_position;
+    if (activeFilter === 'long')     return sig === 'LONG';
+    if (activeFilter === 'short')    return sig === 'SHORT';
+    return true;
+  });
+  document.getElementById('cnt-all').textContent    = cntAll;
+  document.getElementById('cnt-signal').textContent = cntSig;
+  document.getElementById('cnt-pos').textContent    = cntPos;
+  document.getElementById('cnt-long').textContent   = cntLong;
+  document.getElementById('cnt-short').textContent  = cntShort;
+
+  const tbody = document.getElementById('spreads-body');
+
+  if (!rows.length) {
+    const empty = '<tr><td colspan="11" class="no-data">No data matching filter</td></tr>';
+    if (tbody.innerHTML !== empty) tbody.innerHTML = empty;
+    return;
+  }
+
+  const newHtml = rows.map(r => {
+    const sig = r.signal || null;
+    const rowClass = r.in_position ? 'pos-row' : r.stale ? 'stale-row' : '';
+    const sigTag = sig
+      ? `<span class="tag tag-${sig.toLowerCase()}">${sig}</span>`
+      : r.has_stats
+        ? '<span style="color:var(--muted)">—</span>'
+        : '<span style="font-size:9px;color:var(--muted)">loading…</span>';
+    const posBadge = r.in_position
+      ? `<span class="tag tag-${r.position_side.toLowerCase()}">${r.position_side}</span>`
+      : '<span style="color:var(--muted)">—</span>';
+    const openPnlStr = r.open_pnl != null
+      ? `<span class="${r.open_pnl >= 0 ? 'pos-val' : 'neg-val'}">${fmtNum(r.open_pnl)}</span>`
+      : '—';
+    const range = (r.upper != null && r.lower != null) ? r.upper - r.lower : 0;
+    const lPct  = range > 0 ? Math.min(100, Math.max(0, ((r.long_spread - r.lower) / range) * 100)) : 50;
+    const barFill = `background:${sig === 'LONG' ? 'var(--long)' : sig === 'SHORT' ? 'var(--short)' : 'var(--muted)'}`;
+    const spreadStr = r.has_quote
+      ? `<span style="font-size:10px;color:var(--text2)">${fmtPrice(r.long_spread)} / ${fmtPrice(r.short_spread)}</span>`
+      : '<span style="font-size:9px;color:var(--muted)">no quote yet</span>';
+
+    return `<tr class="${rowClass}" data-sym="${r.symbol}">
+      <td style="cursor:pointer;color:var(--accent2)" onclick="chartSymbol('${r.symbol}')">${r.symbol}
+        <div style="font-size:9px;color:var(--muted)">${r.kind==='RATIO'
+          ? `${r.front_base} ${r.front_label||''} ×${(r.leg_lots||[])[0]} − ${r.back_base} ${r.back_label||''} ×${(r.leg_lots||[])[1]}`
+          : `${r.front_label||''}−${r.back_label||''}`} · ₹${fmtNum(r.pnl_mult)}/pt</div></td>
+      <td>${sigTag}</td>
+      <td>
+        ${spreadStr}
+        ${range > 0 ? `
+        <div class="spread-bar" title="Position in band">
+          <div class="fill" style="width:${lPct}%;${barFill}"></div>
+        </div>` : ''}
+      </td>
+      <td>${r.mean != null ? fmtPrice(r.mean) : '—'}</td>
+      <td>${r.upper != null ? fmtPrice(r.upper) : '—'}</td>
+      <td>${r.lower != null ? fmtPrice(r.lower) : '—'}</td>
+      <td>${r.std != null ? fmtPrice(r.std) : '—'}</td>
+      <td>${marginCell(r)}</td>
+      <td>${posBadge}</td>
+      <td>${openPnlStr}</td>
+    </tr>`;
+  }).join('');
+
+  // Only update DOM if content actually changed — prevents flicker on unchanged data
+  if (tbody.innerHTML !== newHtml) {
+    tbody.innerHTML = newHtml;
+  }
+}
+
+// ─────────────────────────────────────────────────
+//  POSITIONS TABLE
+// ─────────────────────────────────────────────────
+function dlRange(kind) {
+  const f = document.getElementById('dl-from').value, t = document.getElementById('dl-to').value;
+  if (!f && !t) { alert('Pick a from and/or to date'); return false; }
+  window.location.href = `/api/download/${kind}?from=${f||''}&to=${t||''}`;
+  return false;
+}
+let _jLast = 0;
+function refreshJournalInfo() {
+  if (Date.now() - _jLast < 15000) return; _jLast = Date.now();
+  fetch('/api/journal/summary').then(r => r.json()).then(j => {
+    document.getElementById('journal-info').textContent = j.trades
+      ? `Journal: ${j.trades} trades over ${j.days} day(s) · ${j.first} → ${j.last} · saved in TRADES/MCX_TRADES.csv`
+      : 'Journal: no closed trades yet (TRADES/MCX_TRADES.csv)';
+  }).catch(() => {});
+}
+
+function marginCell(r) {
+  if (r.margin == null) return '<span style="font-size:9px;color:var(--muted)">loading…</span>';
+  const tip = [`Source: ${r.margin_src}`,
+               r.margin_legs != null ? `Legs separately: ₹${Math.round(r.margin_legs).toLocaleString('en-IN')}` : '',
+               r.margin_benefit != null ? `Spread benefit: ₹${Math.round(r.margin_benefit).toLocaleString('en-IN')}` : '']
+              .filter(Boolean).join('\n');
+  const est = r.margin_src === 'estimate' ? ' <span style="font-size:8px;color:var(--warn,#f59e0b)">est</span>'
+            : r.margin_src === 'dhan-legs' ? ' <span style="font-size:8px;color:var(--muted)">legs</span>' : '';
+  let add = '';
+  if (r.margin_add_long != null || r.margin_add_short != null) {
+    const f = v => v == null ? '—' : (v < 0 ? '−₹' : '+₹') + Math.abs(Math.round(v)).toLocaleString('en-IN');
+    add = `<div title="Extra margin to add this spread to the current book (hedge-aware)"
+             style="font-size:9px;color:var(--muted);font-family:var(--mono)">L ${f(r.margin_add_long)} · S ${f(r.margin_add_short)}</div>`;
+  }
+  return `<span title="${tip}" style="font-family:var(--mono)">₹${Math.round(r.margin).toLocaleString('en-IN')}</span>${est}${add}`;
+}
+
+function renderPositions() {
+  const pos = state.positions || {};
+  document.getElementById('pos-ts').textContent = state.ts ? 'Updated: ' + state.ts : '';
+  const entries = Object.entries(pos);
+  if (!entries.length) {
+    document.getElementById('pos-body').innerHTML =
+      '<tr><td colspan="12" class="no-data">No open positions</td></tr>';
+    return;
+  }
+  const html = entries.map(([sym, p]) => {
+    // Current exit spread — the actual price you'd get if closing NOW
+    // LONG position exits via SHORT spread (sell front @bid, buy back @ask)
+    // SHORT position exits via LONG spread (buy front @ask, sell back @bid)
+    // This matches exactly how Open PnL is calculated, so numbers are consistent
+    const liveRow = (state.spreads||[]).find(r => r.symbol === sym);
+    let curSpread = '—';
+    if (liveRow) {
+      const exitSp = p.side === 'LONG' ? liveRow.short_spread : liveRow.long_spread;
+      curSpread = exitSp != null ? parseFloat(exitSp).toFixed(4) : '—';
+    }
+    const op = p.open_pnl;
+    const opStr = op != null
+      ? `<span class="${op >= 0 ? 'pos-val' : 'neg-val'}">${fmtNum(op)}</span>`
+      : '—';
+    const ep = p.entry_prices || {};
+    return `<tr>
+      <td style="cursor:pointer;color:var(--accent2)" onclick="chartSymbol('${sym}')">${sym}</td>
+      <td><span class="tag tag-${p.side.toLowerCase()}">${p.side}</span></td>
+      <td style="color:var(--muted)">${p.entry_time || '—'}</td>
+      <td>${fmtPrice(p.entry_spread)}</td>
+      <td style="color:var(--accent)">${fmtPrice(p.frozen_mean ?? p.mean)}</td>
+      <td style="font-family:var(--mono);color:var(--text)">${curSpread}</td>
+      <td>${opStr}</td>
+      <td>${p.exp_exit_pnl != null ? `<span class="${p.exp_exit_pnl >= 0 ? 'pos-val' : 'neg-val'}" style="font-weight:700">${fmtNum(p.exp_exit_pnl)}</span>` : '—'}</td>
+      <td style="font-family:var(--mono)">${p.margin != null ? '₹' + Math.round(p.margin).toLocaleString('en-IN') : '—'}</td>
+      <td>${fmtPrice(ep.front)}</td>
+      <td>${fmtPrice(ep.back)}</td>
+      <td>${fmtNum(p.pnl_mult)}</td>
+    </tr>`;
+  }).join('');
+  document.getElementById('pos-body').innerHTML = html;
+
+  // Total Open PnL footer
+  const totalOpen = state.open_pnl || 0;
+  let footer = document.getElementById('pos-total-row');
+  if (!footer) {
+    const tbl = document.getElementById('pos-table');
+    let tf = document.createElement('tfoot');
+    tf.id = 'pos-total-row';
+    tbl.appendChild(tf);
+    footer = tf;
+  }
+  footer.innerHTML = `<tr style="border-top:2px solid var(--border);background:rgba(255,255,255,.03)">
+    <td colspan="6" style="text-align:right;color:var(--muted);font-size:10px;letter-spacing:1px;padding:8px 12px">TOTAL OPEN P&L</td>
+    <td colspan="6" style="font-family:var(--mono);font-weight:700;font-size:14px;padding:8px 12px;
+      color:${totalOpen>=0?'var(--long)':'var(--short)'};text-align:right">
+      ${totalOpen>=0?'+':''}${totalOpen.toLocaleString('en-IN',{maximumFractionDigits:0})}
+    </td>
+  </tr>`;
+}
+
+// ─────────────────────────────────────────────────
+//  DAY P&L TABLE
+// ─────────────────────────────────────────────────
+function renderPnL() {
+  const trades = state.closed_trades || [];
+  const cp = state.closed_pnl || 0;
+  const op = state.open_pnl || 0;
+  const tp = state.total_pnl || 0;
+  const cl = (v) => v >= 0 ? 'pos-val' : 'neg-val';
+
+  document.getElementById('k-closed').textContent = fmtNum(cp);
+  document.getElementById('k-closed').className = 'k-val ' + cl(cp);
+  document.getElementById('k-open').textContent  = fmtNum(op);
+  document.getElementById('k-open').className = 'k-val ' + cl(op);
+  document.getElementById('k-total').textContent = fmtNum(tp);
+  document.getElementById('k-total').className = 'k-val ' + cl(tp);
+
+  if (!trades.length) {
+    document.getElementById('pnl-body').innerHTML =
+      '<tr><td colspan="13" class="no-data">No closed trades today</td></tr>';
+    return;
+  }
+  const html = [...trades].reverse().map(t => {
+    const pnl = t['Total PnL'] || 0;
+    return `<tr>
+      <td>${t.Symbol || '—'}</td>
+      <td><span class="tag tag-${(t.Side||'').toLowerCase()}">${t.Side||'—'}</span></td>
+      <td style="font-size:10px;color:var(--text2)">${t.Mode||'—'}</td>
+      <td style="font-size:10px;color:var(--muted)">${t['Exit Reason']||'—'}</td>
+      <td style="color:var(--muted)">${t['Entry Time']||'—'}</td>
+      <td style="color:var(--muted)">${t['Exit Time']||'—'}</td>
+      <td style="font-family:var(--mono)">${t['Entry Spread'] != null ? parseFloat(t['Entry Spread']).toFixed(4) : '—'}</td>
+      <td style="font-family:var(--mono)">${t['Exit Spread'] != null ? parseFloat(t['Exit Spread']).toFixed(4) : '—'}</td>
+      <td class="${(t['Front PnL']||0)>=0?'pos-val':'neg-val'}">${fmtNum(t['Front PnL'])}</td>
+      <td class="${(t['Back PnL']||0)>=0?'pos-val':'neg-val'}">${fmtNum(t['Back PnL'])}</td>
+      <td>${fmtNum(t['Rs per Spread Pt'])}</td>
+      <td class="${pnl>=0?'pos-val':'neg-val'}" style="font-weight:700">${fmtNum(pnl)}</td>
+      <td><span class="tag ${t['Exec Status']==='OK'?'tag-open':'tag-warn'}">${t['Exec Status']||'—'}</span></td>
+    </tr>`;
+  }).join('');
+  document.getElementById('pnl-body').innerHTML = html;
+}
+
+// ─────────────────────────────────────────────────
+//  SPREAD CHART
+// ─────────────────────────────────────────────────
+function chartSymbol(sym) {
+  document.getElementById('chart-symbol').value = sym;
+  switchTab('chart');
+  setTimeout(drawChart, 100);
+}
+
+async function drawChart() {
+  const spreads = state.spreads || [];
+  let sym = (document.getElementById('chart-symbol').value || '').trim().toUpperCase();
+  if (!sym && spreads.length > 0) {
+    sym = spreads[0].symbol;
+    document.getElementById('chart-symbol').value = sym;
+  }
+  if (!sym) return;
+
+  const infoEl = document.getElementById('chart-info');
+  infoEl.textContent = 'Loading ' + sym + '...';
+
+  let data;
+  try {
+    const r = await fetch('/api/history/' + sym);
+    data = await r.json();
+    if (data.error) { infoEl.textContent = '✗ ' + data.error; return; }
+  } catch(e) { infoEl.textContent = '✗ ' + e; return; }
+
+  const { timestamps, spread, mean, upper, lower, std, candles } = data;
+
+  // Append current live mid-spread point (in IST)
+  const liveRow = (state.spreads||[]).find(r => r.symbol === sym);
+  const allTs = [...timestamps];
+  const allSp = [...spread];
+  if (liveRow && liveRow.long_spread != null && liveRow.short_spread != null) {
+    // Use IST timestamp from state
+    allTs.push(state.ts || timestamps[timestamps.length-1]);
+    allSp.push((liveRow.long_spread + liveRow.short_spread) / 2);
+  }
+
+  renderSpreadCanvas(sym, allTs, allSp, mean, upper, lower, std, candles, liveRow);
+
+  // Set active symbol for discretionary panel and refresh it
+  _discSym = sym;
+  document.getElementById('disc-msg').textContent = '';
+  updateDiscPanel();
+
+  infoEl.textContent = sym + '  |  ' + candles + ' candles  |  '
+    + 'Mean ' + mean.toFixed(4) + '  |  '
+    + '±σ [' + lower.toFixed(4) + ', ' + upper.toFixed(4) + ']  |  '
+    + 'Std ' + std.toFixed(4)
+    + (data.source === 'cache' ? '  |  cached' : '  |  live fetch');
+}
+
+function renderSpreadCanvas(sym, timestamps, spread, mean, upper, lower, std, candles, liveRow) {
+  const container = document.getElementById('chart-container');
+  // Replace canvas element fresh each draw
+  let cv = document.getElementById('spread-canvas');
+  if (cv) cv.remove();
+  cv = document.createElement('canvas');
+  cv.id = 'spread-canvas';
+  cv.style.cssText = 'width:100%;height:380px;display:block;';
+  container.appendChild(cv);
+
+  // High-DPI
+  const dpr = window.devicePixelRatio || 1;
+  const rect = cv.getBoundingClientRect();
+  const W = rect.width || container.offsetWidth || 900;
+  const H = 380;
+  cv.width  = W * dpr;
+  cv.height = H * dpr;
+  cv.style.width  = W + 'px';
+  cv.style.height = H + 'px';
+  const ctx = cv.getContext('2d');
+  ctx.scale(dpr, dpr);
+
+  const pad = { top: 36, right: 90, bottom: 48, left: 62 };
+  const pw = W - pad.left - pad.right;
+  const ph = H - pad.top - pad.bottom;
+
+  // Background
+  ctx.fillStyle = '#0a0c10';
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#111318';
+  ctx.fillRect(pad.left, pad.top, pw, ph);
+
+  const n = spread.length;
+  if (n < 2) return;
+
+  // Y range — add 15% padding
+  const allVals = [...spread, mean, upper, lower];
+  let yMin = Math.min(...allVals), yMax = Math.max(...allVals);
+  const yPad = (yMax - yMin) * 0.15 || 1;
+  yMin -= yPad; yMax += yPad;
+  const yScale = ph / (yMax - yMin);
+  const toY = v => pad.top + ph - (v - yMin) * yScale;
+
+  // X mapping — evenly spaced, no time gaps
+  const toX = i => pad.left + (i / (n - 1)) * pw;
+
+  // Grid lines
+  ctx.strokeStyle = '#1e2230';
+  ctx.lineWidth = 0.5;
+  const yTicks = 6;
+  for (let i = 0; i <= yTicks; i++) {
+    const v = yMin + (yMax - yMin) * (i / yTicks);
+    const y = toY(v);
+    ctx.beginPath(); ctx.moveTo(pad.left, y); ctx.lineTo(pad.left + pw, y); ctx.stroke();
+  }
+  const xTicks = Math.min(12, n);
+  for (let i = 0; i <= xTicks; i++) {
+    const x = pad.left + (i / xTicks) * pw;
+    ctx.beginPath(); ctx.moveTo(x, pad.top); ctx.lineTo(x, pad.top + ph); ctx.stroke();
+  }
+
+  // ── Shaded band between upper and lower ──
+  ctx.fillStyle = 'rgba(59,130,246,0.07)';
+  ctx.beginPath();
+  ctx.moveTo(pad.left, toY(upper));
+  ctx.lineTo(pad.left + pw, toY(upper));
+  ctx.lineTo(pad.left + pw, toY(lower));
+  ctx.lineTo(pad.left, toY(lower));
+  ctx.closePath();
+  ctx.fill();
+
+  // ── Upper band line ──
+  ctx.strokeStyle = '#3b82f6'; ctx.lineWidth = 1; ctx.setLineDash([6, 4]);
+  ctx.beginPath(); ctx.moveTo(pad.left, toY(upper)); ctx.lineTo(pad.left + pw, toY(upper)); ctx.stroke();
+
+  // ── Lower band line ──
+  ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 1; ctx.setLineDash([6, 4]);
+  ctx.beginPath(); ctx.moveTo(pad.left, toY(lower)); ctx.lineTo(pad.left + pw, toY(lower)); ctx.stroke();
+
+  // ── Mean line ──
+  ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 1.5; ctx.setLineDash([]);
+  ctx.beginPath(); ctx.moveTo(pad.left, toY(mean)); ctx.lineTo(pad.left + pw, toY(mean)); ctx.stroke();
+
+  // ── Spread line ──
+  ctx.strokeStyle = '#60a5fa'; ctx.lineWidth = 1.5; ctx.setLineDash([]);
+  ctx.beginPath();
+  spread.forEach((v, i) => {
+    const x = toX(i), y = toY(v);
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+
+  // ── Live point (last point) ──
+  if (liveRow) {
+    const lx = toX(n - 1), ly = toY(spread[n - 1]);
+    ctx.fillStyle = '#60a5fa';
+    ctx.beginPath(); ctx.arc(lx, ly, 4, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // ── Open position entry markers ──
+  const positions = state.positions || {};
+  const posArr = Object.entries(positions);
+  if (posArr.length > 0) {
+    posArr.forEach(([s, p]) => {
+      if (s !== sym || p.entry_spread == null) return;
+      // Draw horizontal dashed line at entry spread
+      const ey = toY(p.entry_spread);
+      ctx.strokeStyle = p.side === 'LONG' ? '#10b981' : '#f43f5e';
+      ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
+      ctx.beginPath(); ctx.moveTo(pad.left, ey); ctx.lineTo(pad.left + pw, ey); ctx.stroke();
+      ctx.setLineDash([]);
+      // Label
+      ctx.fillStyle = p.side === 'LONG' ? '#10b981' : '#f43f5e';
+      ctx.font = '10px JetBrains Mono, monospace';
+      ctx.fillText('Entry ' + parseFloat(p.entry_spread).toFixed(2), pad.left + 4, ey - 4);
+    });
+  }
+
+  ctx.setLineDash([]);
+
+  // ── Y axis labels ──
+  ctx.fillStyle = '#94a3b8'; ctx.font = '10px JetBrains Mono, monospace';
+  ctx.textAlign = 'right';
+  for (let i = 0; i <= yTicks; i++) {
+    const v = yMin + (yMax - yMin) * (i / yTicks);
+    ctx.fillText(v.toFixed(2), pad.left - 6, toY(v) + 4);
+  }
+
+  // ── Right axis labels for mean/upper/lower ──
+  ctx.textAlign = 'left';
+  const labelX = pad.left + pw + 6;
+  ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.font = '10px JetBrains Mono, monospace';
+  ctx.fillText('Mean ' + mean.toFixed(3), labelX, toY(mean) + 4);
+  ctx.fillStyle = '#3b82f6';
+  ctx.fillText('+' + std.toFixed(1) + 'σ ' + upper.toFixed(3), labelX, toY(upper) + 4);
+  ctx.fillStyle = '#ef4444';
+  ctx.fillText('-' + std.toFixed(1) + 'σ ' + lower.toFixed(3), labelX, toY(lower) + 4);
+
+  // ── X axis labels — IST timestamps, evenly spaced ──
+  ctx.fillStyle = '#94a3b8'; ctx.font = '9px JetBrains Mono, monospace';
+  ctx.textAlign = 'center';
+  const step = Math.ceil(n / xTicks);
+  for (let i = 0; i < n; i += step) {
+    const ts = timestamps[i] || '';
+    // Extract HH:MM from IST timestamp (already IST from engine)
+    const timePart = ts.length >= 16 ? ts.slice(11, 16) : ts.slice(-5);
+    const x = toX(i);
+    ctx.fillText(timePart, x, pad.top + ph + 16);
+  }
+  // Date label in centre below
+  if (timestamps.length > 0) {
+    const datePart = timestamps[0].slice(0, 10);
+    ctx.fillStyle = '#4b5563'; ctx.textAlign = 'center';
+    ctx.fillText(datePart, pad.left + pw / 2, pad.top + ph + 30);
+  }
+
+  // ── Title ──
+  ctx.fillStyle = '#e2e8f0'; ctx.font = '12px Space Grotesk, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText(sym + '  —  Calendar Spread  (Front − Back)', pad.left, 22);
+}
+
+// ─────────────────────────────────────────────────
+//  DISCRETIONARY PANEL
+// ─────────────────────────────────────────────────
+let _discSym = '';
+
+function _fmtPnl(v) {
+  if (v == null || isNaN(parseFloat(v))) return '—';
+  const n = Math.round(parseFloat(v));
+  return (n >= 0 ? '+₹' : '-₹') + Math.abs(n).toLocaleString('en-IN');
+}
+function _fmt4(v) { return v != null ? parseFloat(v).toFixed(4) : '—'; }
+function _fmt2(v) { return v != null ? parseFloat(v).toFixed(2) : '—'; }
+
+function updateDiscPanel() {
+  const sym = _discSym;
+  if (!sym) return;
+  document.getElementById('disc-panel').style.display = 'block';
+  document.getElementById('disc-sym-label').textContent = sym;
+
+  const row     = (state.spreads        || []).find(r => r.symbol === sym) || {};
+  const discPos = (state.disc_positions || {})[sym] || null;
+  const algoPos = (state.positions      || {})[sym] || null;
+
+  // ₹ per 1 point of spread = (₹ per ₹1, 1 lot) × lots — from engine
+  const lot  = (row.lot || (discPos && discPos.lot) || 0);
+  const mult = ((discPos && discPos.pnl_mult) || row.pnl_mult || 0);
+  const mean = row.mean;
+  const longSp  = row.long_spread;
+  const shortSp = row.short_spread;
+
+  // ── Left panel: single live spread ───────────────────────────────────────
+  // When NOT in a position: show mid-market spread (average of long/short)
+  // When IN a position: show exit_spread — the spread you'd transact at to close.
+  // This must match what live_pnl is computed from, so the numbers tally.
+  const midSp = discPos
+    ? (discPos.exit_spread ?? discPos.market_spread
+        ?? ((longSp != null && shortSp != null) ? (longSp + shortSp) / 2 : null))
+    : ((longSp != null && shortSp != null) ? (longSp + shortSp) / 2 : (longSp ?? shortSp));
+
+  const spreadEl = document.getElementById('disc-live-spread');
+  if (midSp != null) {
+    spreadEl.textContent = parseFloat(midSp).toFixed(4);
+    spreadEl.style.color = (mean != null)
+      ? (midSp > mean ? 'var(--short)' : 'var(--long)')
+      : 'var(--text)';
+  } else {
+    spreadEl.textContent = '—';
+    spreadEl.style.color = 'var(--muted)';
+  }
+
+  // Label changes depending on whether in position
+  const spreadLabel = document.querySelector('#disc-panel .spread-label');
+  if (spreadLabel) {
+    spreadLabel.textContent = discPos
+      ? `Exit spread now (${discPos.side === 'SHORT' ? 'cost to buy back' : 'proceeds to sell'})`
+      : 'Live spread now';
+  }
+
+  document.getElementById('disc-mean').textContent = mean != null ? parseFloat(mean).toFixed(4) : '—';
+  document.getElementById('disc-std').textContent  = row.std != null ? parseFloat(row.std).toFixed(4) : '—';
+  document.getElementById('disc-lot').textContent  = lot || '—';
+  document.getElementById('disc-mult').textContent = mult ? mult.toLocaleString('en-IN') : '—';
+  document.getElementById('disc-lot').textContent  = row.leg_lots ? row.leg_lots.join(':') : (lot || '—');
+  const mg = (discPos && discPos.margin) ?? row.margin;
+  document.getElementById('disc-margin').textContent = mg != null ? '₹' + Math.round(mg).toLocaleString('en-IN') : '—';
+
+  // Entry PnL rows and ENTER buttons — only show when NOT in a disc position
+  const entryLongRow  = document.getElementById('disc-entry-long-row');
+  const entryShortRow = document.getElementById('disc-entry-short-row');
+  const enterBtns     = document.getElementById('disc-enter-btns');
+  if (discPos) {
+    if (entryLongRow)  entryLongRow.style.display  = 'none';
+    if (entryShortRow) entryShortRow.style.display = 'none';
+    if (enterBtns)     enterBtns.style.display     = 'none';
+  } else {
+    if (entryLongRow)  entryLongRow.style.display  = '';
+    if (entryShortRow) entryShortRow.style.display = '';
+    if (enterBtns)     enterBtns.style.display     = '';
+
+    // ₹ Expected PnL if entered now and held to mean (pre-entry only)
+    // Use the executable side: LONG enters at long_spread, SHORT at short_spread
+    const longPnl  = (mult > 0 && mean != null && longSp != null)
+      ? Math.round((mean - longSp) * mult) : null;
+    const shortPnl = (mult > 0 && mean != null && shortSp != null)
+      ? Math.round((shortSp - mean) * mult) : null;
+
+    const longExpEl  = document.getElementById('disc-long-exp');
+    const shortExpEl = document.getElementById('disc-short-exp');
+    longExpEl.textContent  = longPnl  != null ? _fmtPnl(longPnl)  : '—';
+    longExpEl.style.color  = longPnl  != null ? (longPnl  >= 0 ? 'var(--long)' : 'var(--short)') : '';
+    shortExpEl.textContent = shortPnl != null ? _fmtPnl(shortPnl) : '—';
+    shortExpEl.style.color = shortPnl != null ? (shortPnl >= 0 ? 'var(--long)' : 'var(--short)') : '';
+  }
+
+  // ── Algo awareness chip ────────────────────────────────────
+  const algoInfoEl = document.getElementById('disc-algo-info');
+  if (algoPos) {
+    const algoSide = algoPos.position_side || algoPos.side || '?';
+    algoInfoEl.style.display = 'inline';
+    algoInfoEl.style.color   = algoSide === 'LONG' ? 'var(--long)' : 'var(--short)';
+    algoInfoEl.textContent   = `Algo: ${algoSide}  ${_fmtPnl(algoPos.open_pnl)}`;
+  } else { algoInfoEl.style.display = 'none'; }
+
+  // ── Right panel: open disc position ───────────────────────
+  const noPos  = document.getElementById('disc-no-pos');
+  const hasPos = document.getElementById('disc-has-pos');
+
+  if (discPos) {
+    noPos.style.display  = 'none';
+    hasPos.style.display = 'flex';
+
+    const posSide  = discPos.side;
+    const entrySp  = discPos.entry_spread;
+    const posMean  = discPos.mean;
+    const livePnl  = discPos.live_pnl;
+    const posLot   = discPos.lot || lot || 0;
+    const targetPnl= discPos.target_pnl;
+
+    const sideEl = document.getElementById('disc-pos-side');
+    sideEl.textContent = posSide;
+    sideEl.style.color = posSide === 'LONG' ? 'var(--long)' : 'var(--short)';
+
+    document.getElementById('disc-pos-entry').textContent   = _fmt4(entrySp);
+    document.getElementById('disc-pos-exit-sp').textContent = _fmt4(discPos.exit_spread);
+    document.getElementById('disc-pos-mean').textContent    = _fmt4(posMean);
+    document.getElementById('disc-live-front').textContent  = _fmt2(discPos.live_front);
+    document.getElementById('disc-live-back').textContent   = _fmt2(discPos.live_back);
+
+    // ₹ Live PnL — from engine WS tick (250ms update)
+    const pnlEl = document.getElementById('disc-live-pnl');
+    pnlEl.textContent = _fmtPnl(livePnl);
+    pnlEl.style.color = (livePnl ?? 0) >= 0 ? 'var(--long)' : 'var(--short)';
+
+    // ₹ Target PnL @ mean
+    const tEl = document.getElementById('disc-target-pnl');
+    tEl.textContent = _fmtPnl(targetPnl);
+    tEl.style.color = (targetPnl ?? 0) >= 0 ? 'var(--long)' : 'var(--short)';
+
+    // Leg order grid
+    const legs = [...(discPos.legs || []), ...(discPos.exit_legs || [])];
+    const legsEl = document.getElementById('disc-legs-table');
+    if (!legs.length) {
+      legsEl.innerHTML = '<span style="color:var(--muted)">No orders (SIM mode)</span>';
+    } else {
+      const sc = s => {
+        if (s === 'complete') return 'var(--long)';
+        if (s === 'rejected' || s === 'cancelled' || s === 'error') return 'var(--danger)';
+        if (s === 'placed' || s === 'open' || s === 'pending') return 'var(--warn,#f59e0b)';
+        return 'var(--muted)';
+      };
+      const hdr = `<div style="display:grid;grid-template-columns:2fr 1fr 2fr 1fr 2fr auto;
+        gap:4px;padding:2px 0;border-bottom:1px solid var(--border);
+        font-size:9px;color:var(--muted);">
+        <span>LEG</span><span>QTY</span><span>PRICE</span><span>STATUS</span><span>ORDER</span><span></span></div>`;
+      const rows = legs.map(l => {
+        const pending = !['complete','rejected','cancelled','error'].includes(l.status || '');
+        const exp = l.expiry || ['FRONT','BACK'][l.leg_idx] || l.leg_idx;
+        const qty = l.traded != null ? `${l.traded}/${l.lots}` : (l.lots || '?');
+        const mBtn = pending && l.oid
+          ? `<button onclick="discLegAction('${sym}','${l.oid}','MODIFY',${l.price})"
+               style="font-size:9px;padding:1px 5px;cursor:pointer;border-radius:2px;
+                      background:rgba(59,130,246,.15);border:1px solid var(--accent2);color:var(--accent2)">MOD</button>` : '';
+        const cBtn = pending && l.oid
+          ? `<button onclick="discLegAction('${sym}','${l.oid}','CANCEL',0)"
+               style="font-size:9px;padding:1px 4px;cursor:pointer;border-radius:2px;margin-left:2px;
+                      background:rgba(244,63,94,.1);border:1px solid var(--danger);color:var(--danger)">CXL</button>` : '';
+        return `<div style="display:grid;grid-template-columns:2fr 1fr 2fr 1fr 2fr auto;
+          gap:4px;align-items:center;padding:3px 0;border-bottom:1px solid var(--border);font-size:10px;">
+          <span>${l.leg_side||''} ${exp}</span><span>${qty}</span>
+          <span>@${_fmt2(l.price)}</span>
+          <span style="color:${sc(l.status)}">${l.status||'?'}</span>
+          <span style="font-size:9px">${l.oid ? l.oid.slice(-10) : 'SIM'}</span>
+          <span>${mBtn}${cBtn}</span></div>`;
+      });
+      legsEl.innerHTML = hdr + rows.join('');
+    }
+  } else {
+    noPos.style.display  = 'block';
+    hasPos.style.display = 'none';
+  }
+}
+
+async function discAction(action, side) {
+  const sym = _discSym;
+  if (!sym) return;
+  const msgEl = document.getElementById('disc-msg');
+  msgEl.textContent = 'Sending…'; msgEl.style.color = 'var(--muted)';
+  try {
+    const r = await fetch('/api/discretionary', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ symbol: sym, action, side }),
+    });
+    const d = await r.json();
+    msgEl.textContent = d.ok ? `✓ ${action}${side ? ' '+side : ''} sent` : '✗ '+(d.error||'error');
+    msgEl.style.color = d.ok ? 'var(--accent)' : 'var(--danger)';
+    setTimeout(() => { msgEl.textContent = ''; }, 3500);
+  } catch(e) { msgEl.textContent = '✗ '+e; msgEl.style.color='var(--danger)'; }
+}
+
+async function discLegAction(sym, oid, action, currentPrice) {
+  let price = currentPrice;
+  if (action === 'MODIFY') {
+    const inp = prompt(`Modify ${oid.slice(-10)}\nNew price (current: ${currentPrice}):`);
+    if (!inp) return;
+    price = parseFloat(inp);
+    if (isNaN(price) || price <= 0) { alert('Invalid price'); return; }
+  }
+  const msgEl = document.getElementById('disc-msg');
+  msgEl.textContent = `${action}ing…`; msgEl.style.color = 'var(--muted)';
+  try {
+    const r = await fetch('/api/disc_leg', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ symbol: sym, oid, action, price }),
+    });
+    const d = await r.json();
+    msgEl.textContent = d.ok ? `✓ Leg ${action} sent` : '✗ '+(d.error||'error');
+    msgEl.style.color = d.ok ? 'var(--accent)' : 'var(--danger)';
+    setTimeout(() => { msgEl.textContent = ''; }, 3000);
+  } catch(e) { msgEl.textContent = '✗ '+e; msgEl.style.color='var(--danger)'; }
+}
+
+// ─────────────────────────────────────────────────
+//  SETTINGS — CONFIG.ini
+// ─────────────────────────────────────────────────
+const CONFIG_LABELS = {
+  "trading.trade_flag":          { label:"Trade Flag",           hint:"true=LIVE  false=SIM" },
+  "trading.trade_type":          { label:"Order Type",           hint:"MARKET or LIMIT" },
+  "trading.lot_multiplier":      { label:"Lots per Leg",         hint:"1 = 1 lot front / 1 lot back" },
+  "trading.start_capital":       { label:"Start Capital ₹",      hint:"For equity tracking" },
+  "timing.start_time":           { label:"Start Time",           hint:"HH:MM IST" },
+  "timing.stop_new_trades":      { label:"Stop New Trades",      hint:"HH:MM IST" },
+  "timing.eod_exit_time":        { label:"EOD Exit Time",        hint:"Force square-off time" },
+  "expiries.near":               { label:"Near Expiry",          hint:"YYMMM e.g. 26MAR (NSE only)" },
+  "expiries.mid":                { label:"Mid Expiry",           hint:"e.g. 26APR (NSE only)" },
+  "expiries.far":                { label:"Far Expiry",           hint:"e.g. 26MAY (NSE only)" },
+  "symbols.symbols":             { label:"Symbols (MCX)",        hint:"Blank = all. Comma-separated to restrict." },
+  "symbols.min_active_contracts":{ label:"Min Contracts (MCX)",  hint:"2 = NM only, 3 = NM/MF/NF" },
+  "symbols.exception_symbols":   { label:"Exclude Symbols (MCX)",hint:"Comma-separated" },
+  "strategy.std_dev_bands":      { label:"Std Dev Bands",        hint:"Entry trigger multiplier" },
+  "strategy.std_lookback_days":  { label:"Lookback Days",        hint:"Trading days for stats" },
+  "strategy.std_timeframe":      { label:"Timeframe (min)",      hint:"Candle size" },
+  "strategy.breakeven_pct":      { label:"Breakeven %",          hint:"Min profit vs turnover cost" },
+  "strategy.min_trade_pnl":      { label:"Min Trade PnL ₹ (Live)",hint:"0=off. Live only: skip if exp ₹PnL < this" },
+  "strategy.min_candles":        { label:"Min Candles",          hint:"Skip symbol if OHLC < this" },
+  "strategy.exception_symbols":  { label:"Exclude Symbols (NSE)",hint:"Comma-separated" },
+  "data.stats_refresh_sec":      { label:"Stats Refresh (s)",    hint:"OHLC refresh cadence" },
+  "data.quote_stale_secs":       { label:"Quote Stale (s)",      hint:"Skip entry if quote older" },
+  "execution.fill_poll_interval":{ label:"Fill Poll (s)",        hint:"Order-book check interval" },
+  "execution.fill_poll_timeout": { label:"Fill Timeout (s)",     hint:"Disc exit monitor duration" },
+  "execution.place_retry_count": { label:"Place Retries",        hint:"Total attempts per leg" },
+  "display.pnl_update_sec":      { label:"PnL Update (s)",       hint:"Dashboard refresh rate" },
+  "display.check_interval":      { label:"Loop Interval (s)",    hint:"0 = as fast as possible" },
+};
+
+let _configData = {};
+
+async function loadConfig() {
+  try {
+    const r = await fetch('/api/config');
+    if (!r.ok) {
+      document.getElementById('config-form').innerHTML = '<div class="no-data">Could not load CONFIG.ini</div>';
+      return;
+    }
+    const cfg = await r.json();
+    _configData = cfg;
+    // Show which config file is loaded
+    const fname = cfg._config_file || 'CONFIG.ini';
+    const lbl = document.getElementById('config-file-label');
+    if (lbl) lbl.textContent = fname + ' — edit settings below, then Save';
+    renderConfigForm(cfg);
+  } catch(e) {
+    document.getElementById('config-form').innerHTML = '<div class="no-data">Error: ' + e + '</div>';
+  }
+}
+
+function renderConfigForm(cfg) {
+  const sectionOrder = ['trading','timing','expiries','strategy','data','execution','display'];
+  const sectionTitles = {
+    trading:'Trading', timing:'Timing', expiries:'Expiries',
+    strategy:'Strategy', data:'Data Feed', execution:'Execution', display:'Display'
+  };
+  let html = '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px">';
+  for (const sec of sectionOrder) {
+    if (!cfg[sec]) continue;
+    html += `<div style="background:rgba(255,255,255,.02);border:1px solid var(--border);border-radius:5px;padding:14px">`;
+    html += `<div style="font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:12px">${sectionTitles[sec]||sec}</div>`;
+    for (const [key, val] of Object.entries(cfg[sec])) {
+      if (key.startsWith('_')) continue;
+      const dotKey = sec + '.' + key;
+      const meta = CONFIG_LABELS[dotKey] || { label: key, hint: '' };
+      const inputId = 'cfg_' + dotKey.replace('.','__');
+      html += `<div style="margin-bottom:10px">
+        <label style="font-size:10px;color:var(--text2);display:block;margin-bottom:3px">
+          ${meta.label}
+          <span style="color:var(--muted);font-size:9px;margin-left:4px">${meta.hint}</span>
+        </label>
+        <input id="${inputId}" data-key="${dotKey}" value="${val.replace(/"/g,'&quot;')}"
+          style="width:100%;background:#0a0c10;border:1px solid var(--border);color:var(--accent);
+                 padding:5px 10px;border-radius:3px;font-family:var(--mono);font-size:12px;outline:none;
+                 transition:border-color .15s"
+          onfocus="this.style.borderColor='var(--accent)'"
+          onblur="this.style.borderColor='var(--border)'">
+      </div>`;
+    }
+    html += '</div>';
+  }
+  html += '</div>';
+  document.getElementById('config-form').innerHTML = html;
+}
+
+async function saveConfig() {
+  const inputs = document.querySelectorAll('#config-form input[data-key]');
+  const payload = {};
+  inputs.forEach(inp => { payload[inp.dataset.key] = inp.value.trim(); });
+  try {
+    const r = await fetch('/api/config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const d = await r.json();
+    const el = document.getElementById('save-msg');
+    if (d.ok) {
+      el.textContent = '✓ Saved to ' + (d.file || 'config') + ' — restart engine to apply';
+      el.style.color = 'var(--long)';
+    } else {
+      el.textContent = '✗ ' + (d.error || 'Save failed');
+      el.style.color = 'var(--short)';
+    }
+    setTimeout(() => el.textContent = '', 5000);
+  } catch(e) {
+    document.getElementById('save-msg').textContent = '✗ ' + e;
+  }
+}
+
+// ─────────────────────────────────────────────────
+//  FILE UPLOAD
+// ─────────────────────────────────────────────────
+async function uploadFile(type, input, msgId) {
+  const file = input.files[0];
+  if (!file) return;
+  const fd = new FormData();
+  fd.append('file', file);
+  try {
+    const r = await fetch('/api/upload/' + type, { method:'POST', body: fd });
+    const d = await r.json();
+    const el = document.getElementById(msgId);
+    if (d.ok) {
+      el.textContent = '✓ Saved as ' + d.saved;
+      setTimeout(() => el.textContent = '', 4000);
+    } else {
+      el.textContent = '✗ Error: ' + d.error;
+    }
+  } catch(e) {
+    document.getElementById(msgId).textContent = '✗ Upload failed';
+  }
+  input.value = '';
+}
+
+// ─────────────────────────────────────────────────
+//  SQUARE OFF
+// ─────────────────────────────────────────────────
+function confirmSquareOff() {
+  document.getElementById('squareoff-modal').classList.add('active');
+  document.getElementById('squareoff-msg').textContent = '';
+  document.getElementById('confirm-squareoff-btn').disabled = false;
+}
+function closeSquareOffModal() {
+  document.getElementById('squareoff-modal').classList.remove('active');
+}
+async function executeSquareOff() {
+  const btn = document.getElementById('confirm-squareoff-btn');
+  const msg = document.getElementById('squareoff-msg');
+  btn.disabled = true;
+  btn.textContent = 'Sending signal…';
+  try {
+    const r = await fetch('/api/squareoff', { method: 'POST' });
+    const d = await r.json();
+    if (d.ok) {
+      msg.textContent = '✓ Signal sent — engine will exit all positions and shut down.';
+      msg.style.color = 'var(--long)';
+      btn.textContent = 'Signal Sent';
+      // Auto-close modal after 3s
+      setTimeout(() => closeSquareOffModal(), 3000);
+    } else {
+      msg.textContent = '✗ Error: ' + d.error;
+      msg.style.color = 'var(--short)';
+      btn.disabled = false;
+      btn.textContent = 'YES — SQUARE OFF ALL';
+    }
+  } catch(e) {
+    msg.textContent = '✗ Could not reach engine: ' + e;
+    msg.style.color = 'var(--short)';
+    btn.disabled = false;
+    btn.textContent = 'YES — SQUARE OFF ALL';
+  }
+}
+// Close modal on overlay click
+document.getElementById('squareoff-modal').addEventListener('click', function(e) {
+  if (e.target === this) closeSquareOffModal();
+});
+
+</script>
+</body>
+</html>
