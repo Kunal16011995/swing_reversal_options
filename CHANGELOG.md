@@ -2,6 +2,20 @@
 
 All notable changes to the Swing Reversal Harry project are documented here.
 
+## [Unreleased]
+
+### Fixed
+- `live/dhan_stream.py`
+  - BANKNIFTY futures/options expiry selection now skips contracts that expired before today, or the same day after 15:30 IST. Prevents the bot from resolving the dead monthly expiry contract on expiry day.
+
+### Changed
+- `build_binary.py`
+  - Switched PyInstaller spec from directory mode to single-file mode so the deployed binary matches the systemd `ExecStart` path.
+
+### Added
+- `fix_harry_expiry.sh`
+  - One-shot VPS helper that patches the build source, rebuilds the binary, swaps it into production, and restarts the three setup services.
+
 ## [1.0.0] - 2026-12-28
 
 ### Added

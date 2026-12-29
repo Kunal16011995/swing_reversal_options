@@ -37,3 +37,6 @@ run_dhan_paper_stream_entry.py
 
 # Deployment artifacts
 vps_deploy_package.zip
+
+# Generated backtest outputs
+swing_reversal_system\ 2/swing_reversal_system/backtest/charts/

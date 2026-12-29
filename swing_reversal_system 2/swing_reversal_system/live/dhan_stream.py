@@ -329,7 +329,13 @@ class DhanInstrumentResolver:
 
     def futures_security_id(self, trade_date: Optional[date] = None) -> Tuple[str, str]:
         d = trade_date or datetime.now(IST).date()
+        now = datetime.now(IST)
+        expiry_cutoff = dt_time(15, 30)  # BANKNIFTY F&O expires at 3:30 PM IST
         for exp in self._candidate_expiries(d):
+            # Skip contracts that have already expired.
+            if exp < d or (exp == d and now.time() >= expiry_cutoff):
+                logger.info("Skipping expired BANKNIFTY future expiry %s", exp)
+                continue
             result = self._banknifty_fut(exp)
             if result is not None:
                 logger.info("Resolved BANKNIFTY futures for expiry %s: %s", exp, result[1])
@@ -343,7 +349,12 @@ class DhanInstrumentResolver:
         trade_date: Optional[date] = None,
     ) -> Tuple[str, str]:
         d = trade_date or datetime.now(IST).date()
+        now = datetime.now(IST)
+        expiry_cutoff = dt_time(15, 30)
         for exp in self._candidate_expiries(d):
+            if exp < d or (exp == d and now.time() >= expiry_cutoff):
+                logger.info("Skipping expired BANKNIFTY option expiry %s", exp)
+                continue
             result = self._banknifty_opt(strike, option_type, exp)
             if result is not None:
                 logger.info(
